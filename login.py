@@ -30,7 +30,11 @@ def main():
     if has_internet():
         print("Already online, nothing to do.")
         return
-    if not portal_reachable():
+    for _ in range(10):
+        if portal_reachable():
+            break
+        time.sleep(3)
+    else:
         print("Login portal not reachable, not on a college network.")
         return
 
