@@ -6,9 +6,17 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "login.log")
 PORTAL = "http://172.16.16.16:8090"
 LOGIN_URL = f"{PORTAL}/login.xml"
 INTERNET_CHECK = "http://connectivitycheck.gstatic.com/generate_204"
+
+
+def log(message):
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    with open(LOG_FILE, "a", encoding="utf-8") as f:
+        f.write(f"{stamp} {message}\n")
+    print(message)
 
 
 def has_internet():
@@ -28,14 +36,14 @@ def portal_reachable():
 
 def main():
     if has_internet():
-        print("Already online, nothing to do.")
+        log("Already online, nothing to do.")
         return
     for _ in range(10):
         if portal_reachable():
             break
         time.sleep(3)
     else:
-        print("Login portal not reachable, not on a college network.")
+        log("Login portal not reachable, not on a college network.")
         return
 
     payload = {
@@ -46,8 +54,8 @@ def main():
         "producttype": "0",
     }
     r = requests.post(LOGIN_URL, data=payload, timeout=10)
-    print("Login status:", r.status_code)
-    print("Online now." if has_internet() else "Still offline, check the response above.")
+    log(f"Login status: {r.status_code} {r.text[:200]!r}")
+    log("Online now." if has_internet() else "Still offline after login attempt.")
 
 
 if __name__ == "__main__":
