@@ -10,19 +10,16 @@ namespace CollegeWifiLogin.Services
         private const string TaskName = "CollegeWifiLogin";
         private const string TrayAutostartName = "CollegeWifiLoginTray";
 
-        public static string AppDir => AppContext.BaseDirectory;
-        public static string LoginScript => Path.Combine(AppDir, "login.py");
-        public static string TrayScript => Path.Combine(AppDir, "tray.py");
-        public static string PythonExe => "pythonw.exe";
+        public static string ExePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "CollegeWifiLogin.exe");
 
         public static bool RegisterScheduledTask()
         {
-            var exe = Path.Combine(AppDir, "pythonw.exe");
-            if (!File.Exists(exe)) exe = "pythonw.exe";
+            var exe = ExePath;
+            var workdir = AppContext.BaseDirectory;
             var user = Environment.UserDomainName + "\\" + Environment.UserName;
             var ps = $@"
 $ErrorActionPreference='Stop'
-$action = New-ScheduledTaskAction -Execute '{exe}' -Argument '""{LoginScript}"" --quiet' -WorkingDirectory '{AppDir}'
+$action = New-ScheduledTaskAction -Execute '{exe}' -Argument '--run-login' -WorkingDirectory '{workdir}'
 $subNet = '<QueryList><Query Id=""0"" Path=""Microsoft-Windows-NetworkProfile/Operational""><Select Path=""Microsoft-Windows-NetworkProfile/Operational"">*[System[EventID=10000]]</Select></Query></QueryList>'
 $cls = Get-CimClass -ClassName MSFT_TaskEventTrigger -Namespace Root/Microsoft/Windows/TaskScheduler
 $tNet = New-CimInstance -CimClass $cls -ClientOnly -Property @{{Subscription=$subNet; Enabled=$true}}
@@ -37,7 +34,7 @@ Register-ScheduledTask -TaskName '{TaskName}' -Action $action -Trigger $tNet,$tT
         public static void RegisterTrayAutostart()
         {
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-            key?.SetValue(TrayAutostartName, $"\"{Path.Combine(AppDir, "pythonw.exe")}\" \"{TrayScript}\" --tray");
+            key?.SetValue(TrayAutostartName, $"\"{ExePath}\" --tray");
         }
 
         public static bool RunPowerShell(string script)
