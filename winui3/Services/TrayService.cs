@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Timers;
@@ -21,11 +22,11 @@ namespace CollegeWifiLogin.Services
             {
                 Visible = true,
                 Text = "College Wi-Fi: inactive",
-                Icon = MakeIcon(Color.Gray),
+                Icon = MakeIcon(Color.Gray, "inactive"),
             };
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Try login now", null, (s, e) => { });
-            menu.Items.Add("Setup...", null, (s, e) => { });
+            menu.Items.Add("Try login now", null, (s, e) => { System.Threading.Tasks.Task.Run(() => LoginRunner.RunAsync()); });
+            menu.Items.Add("Setup...", null, (s, e) => { try { Process.Start(new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true }); } catch { } });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit", null, (s, e) => { _icon.Visible = false; Application.Exit(); });
             _icon.ContextMenuStrip = menu;
@@ -55,21 +56,47 @@ namespace CollegeWifiLogin.Services
                 };
                 if (_icon != null)
                 {
-                    _icon.Icon = MakeIcon(color);
+                    _icon.Icon = MakeIcon(color, state ?? "inactive");
                     _icon.Text = ("College Wi-Fi: " + (state ?? "inactive")).Substring(0, Math.Min(63, ("College Wi-Fi: " + (state ?? "inactive")).Length));
                 }
             }
             catch { }
         }
 
-        private static Icon MakeIcon(Color color)
+        private static Icon MakeIcon(Color color, string state)
         {
-            var bmp = new Bitmap(16, 16);
+            var bmp = new Bitmap(32, 32);
             using (var g = Graphics.FromImage(bmp))
             {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 g.Clear(Color.Transparent);
                 using var b = new SolidBrush(color);
-                g.FillEllipse(b, 1, 1, 14, 14);
+                g.FillEllipse(b, 2, 2, 28, 28);
+                using var w = new SolidBrush(Color.White);
+                using var pen = new Pen(Color.White, 3);
+                if (state == "connected")
+                {
+                    g.DrawLines(pen, new[] { new Point(8, 17), new Point(13, 22), new Point(24, 10) });
+                }
+                else if (state == "online")
+                {
+                    g.FillEllipse(w, 12, 12, 8, 8);
+                }
+                else if (state == "failed")
+                {
+                    g.DrawLine(pen, 10, 10, 22, 22);
+                    g.DrawLine(pen, 22, 10, 10, 22);
+                }
+                else if (state == "trying")
+                {
+                    for (int x = 9; x <= 23; x += 7)
+                        g.FillEllipse(w, x - 2, 14, 4, 4);
+                }
+                else // inactive: pause bars
+                {
+                    g.FillRectangle(w, 11, 9, 4, 14);
+                    g.FillRectangle(w, 17, 9, 4, 14);
+                }
             }
             return Icon.FromHandle(bmp.GetHicon());
         }

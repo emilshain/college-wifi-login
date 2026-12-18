@@ -80,16 +80,10 @@ namespace CollegeWifiLogin
 
         private async void TryLogin_Click(object sender, RoutedEventArgs e)
         {
-            StatusText.Text = "Trying...";
-            foreach (var a in Accounts)
-            {
-                if (await LoginService.TryLoginAsync(a.Username, a.Password))
-                {
-                    StatusText.Text = "Online now.";
-                    return;
-                }
-            }
-            StatusText.Text = "Login failed for all accounts.";
+            StatusText.Text = "Running login...";
+            await LoginRunner.RunAsync();
+            var s = StateService.Read();
+            StatusText.Text = s.Message;
         }
 
         private void Install_Click(object sender, RoutedEventArgs e)
