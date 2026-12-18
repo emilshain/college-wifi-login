@@ -22,6 +22,12 @@ namespace CollegeWifiLogin
                 try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
                 Environment.Exit(0);
             }
+            if (Array.IndexOf(cmd, "--uninstall") >= 0)
+            {
+                InstallService.Uninstall();
+                try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
+                Environment.Exit(0);
+            }
             if (Array.IndexOf(cmd, "--tray") >= 0)
             {
                 var stateFile = System.IO.Path.Combine(AppContext.BaseDirectory, "state.json");
