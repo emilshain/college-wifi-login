@@ -6,15 +6,10 @@ Usage: python install.py
 import base64
 import getpass
 import os
-import shutil
 import subprocess
 import sys
-from xml.sax.saxutils import escape
-
-import accounts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "login.py")
 ENV_FILE = os.path.join(HERE, ".env")
 TASK_NAME = "CollegeWifiLogin"
 LABEL = "com.college.wifi-login"
@@ -38,9 +33,115 @@ def env_value(value):
     return f'"{escaped}"'
 
 
+# ---------- accounts ----------
+
+def accounts_path(folder=None):
+    return os.path.join(folder or HERE, "accounts.csv")
+
+
+def quote(value):
+    if any(c in value for c in ',\n\r"'):
+        return '"' + value.replace('"', '""') + '"'
+    return value
+
+
+def encode(items):
+    lines = ["username,password"]
+    for user, password in items:
+        lines.append(f"{quote(user)},{quote(password)}")
+    return "\n".join(lines) + "\n"
+
+
+def _parse_rows(text):
+    rows = []
+    row = []
+    field = []
+    in_quotes = False
+    i = 0
+    n = len(text)
+
+    def end_row():
+        row.append("".join(field))
+        field.clear()
+        if any(part.strip() for part in row):
+            rows.append(list(row))
+        row.clear()
+
+    while i < n:
+        c = text[i]
+        if in_quotes:
+            if c == '"':
+                if i + 1 < n and text[i + 1] == '"':
+                    field.append('"')
+                    i += 1
+                else:
+                    in_quotes = False
+            else:
+                field.append(c)
+        elif c == '"':
+            in_quotes = True
+        elif c == ",":
+            row.append("".join(field))
+            field.clear()
+        elif c == "\r":
+            pass
+        elif c == "\n":
+            end_row()
+        else:
+            field.append(c)
+        i += 1
+    if field or row:
+        end_row()
+    return rows
+
+
+def parse(text):
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    items = []
+    for row in _parse_rows(text):
+        if len(row) < 2:
+            continue
+        user = row[0].strip()
+        password = row[1]
+        if not user or not password.strip():
+            continue
+        if user.lower() == "username" and password.strip().lower() == "password":
+            continue
+        items.append((user, password))
+    return items
+
+
+def load_accounts(folder=None):
+    path = accounts_path(folder)
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                items = parse(f.read())
+            if items:
+                return items
+        except OSError:
+            pass
+    try:
+        from dotenv import dotenv_values
+        values = dotenv_values(os.path.join(folder or HERE, ".env"))
+    except Exception:  # noqa: BLE001
+        values = {}
+    user = (values.get("COLLEGE_USER") or os.environ.get("COLLEGE_USER") or "").strip()
+    password = values.get("COLLEGE_PASS") or os.environ.get("COLLEGE_PASS") or ""
+    if user and password:
+        return [(user, password)]
+    return []
+
+
+def save_accounts(items, folder=None):
+    with open(accounts_path(folder), "w", encoding="utf-8", newline="") as f:
+        f.write(encode(items))
+
+
 def setup_env():
     step("Check accounts")
-    if accounts.load(HERE):
+    if load_accounts(HERE):
         print("   Accounts already saved, keeping them.")
         return
     user = input("   College username: ").strip()
@@ -53,7 +154,7 @@ def setup_env():
         backup_pass = getpass.getpass("   Backup password (not shown): ")
         if backup_user and backup_pass:
             saved.append((backup_user, backup_pass))
-    accounts.save(saved, HERE)
+    save_accounts(saved, HERE)
     with open(ENV_FILE, "w", encoding="utf-8") as f:
         f.write(f"COLLEGE_USER={env_value(user)}\\nCOLLEGE_PASS={env_value(password)}\\n")
     print(f"   Saved {len(saved)} account(s) to accounts.csv.")
@@ -148,126 +249,49 @@ def register_tray_autostart(exe, arguments):
 
 def install_windows():
     step("Register the scheduled task")
-    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    exe = pyw if os.path.exists(pyw) else sys.executable
-    code = register_windows_task(exe, f'"{SCRIPT}" --quiet', HERE)
+    exe = find_winui_exe()
+    if not exe:
+        print("   CollegeWifiLogin.exe not found.")
+        print("   Build it first: dotnet publish -c Release -r win-x64 -p:Platform=x64 --self-contained -o publish")
+        print("   Or install via installer\\setup.exe, then run this script again.")
+        return
+    code = register_windows_task(exe, "--run-login", os.path.dirname(exe))
     if code != 0:
         sys.exit("Could not register the task. Say Yes to the Windows administrator prompt, then run this again.")
     step("Set up the tray icon")
-    tray_script = os.path.join(HERE, "tray.py")
-    register_tray_autostart(exe, f'"{tray_script}" --tray')
+    register_tray_autostart(exe, "--tray")
     print("   Tray icon starts at logon.")
     try:
-        subprocess.Popen([exe, tray_script, "--tray"])
+        subprocess.Popen([exe, "--tray"])
     except OSError as e:
         print(f"   Could not start the tray icon now: {e}")
 
 
 # ---------- Linux ----------
 
-def install_linux():
-    step("Set up a timer")
-    if shutil.which("systemctl"):
-        unit_dir = os.path.expanduser("~/.config/systemd/user")
-        os.makedirs(unit_dir, exist_ok=True)
-        service = f"""[Unit]
-Description=College Wi-Fi auto login
-
-[Service]
-Type=oneshot
-WorkingDirectory={HERE}
-ExecStart="{sys.executable}" "{SCRIPT}" --quiet
-"""
-        timer = """[Unit]
-Description=College Wi-Fi auto login timer
-
-[Timer]
-OnBootSec=20s
-OnActiveSec=20s
-OnUnitActiveSec=2min
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-"""
-        with open(os.path.join(unit_dir, "college-wifi-login.service"), "w", encoding="utf-8") as f:
-            f.write(service)
-        with open(os.path.join(unit_dir, "college-wifi-login.timer"), "w", encoding="utf-8") as f:
-            f.write(timer)
-        run(["systemctl", "--user", "daemon-reload"])
-        r = run(["systemctl", "--user", "enable", "--now", "college-wifi-login.timer"])
-        if r.returncode == 0:
-            print("   Timer runs every 2 minutes.")
-            return
-        print("   systemd user timer failed, will try cron instead.")
-    install_cron()
-
-
-def install_cron():
-    step("Set up cron jobs")
-    if not shutil.which("crontab"):
-        print("   No systemd and no crontab found. Run this command every 5 minutes by hand:")
-        print(f'   "{sys.executable}" "{SCRIPT}" --quiet')
-        return
-    cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-    text = cur.stdout if cur.returncode == 0 else ""
-    if CRON_MARK in text:
-        print("   Cron jobs already exist.")
-        return
-    lines = [
-        CRON_MARK,
-        f'@reboot "{sys.executable}" "{SCRIPT}" --quiet',
-        f'*/5 * * * * "{sys.executable}" "{SCRIPT}" --quiet',
+def find_winui_exe():
+    candidates = [
+        os.path.join(HERE, "publish", "CollegeWifiLogin.exe"),
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "CollegeWifiLogin", "CollegeWifiLogin.exe"),
     ]
-    new = text.rstrip("\\n") + "\\n" + "\\n".join(lines) + "\\n" if text.strip() else "\\n".join(lines) + "\\n"
-    r = subprocess.run(["crontab", "-"], input=new, text=True)
-    if r.returncode != 0:
-        sys.exit("Could not write crontab.")
-    print("   Cron runs the login at boot and every 5 minutes.")
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    return None
 
 
-# ---------- macOS ----------
+def install_linux():
+    step("Linux auto-login")
+    print("   Automatic login now runs through the Windows WinUI 3 app.")
+    print("   Linux is no longer supported by this script.")
+    return
+
 
 def install_macos():
-    step("Set up a LaunchAgent")
-    agents = os.path.expanduser("~/Library/LaunchAgents")
-    os.makedirs(agents, exist_ok=True)
-    plist = os.path.join(agents, LABEL + ".plist")
-    content = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key><string>{LABEL}</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>{escape(sys.executable)}</string>
-        <string>{escape(SCRIPT)}</string>
-        <string>--quiet</string>
-    </array>
-    <key>WorkingDirectory</key><string>{escape(HERE)}</string>
-    <key>RunAtLoad</key><true/>
-    <key>StartInterval</key><integer>120</integer>
-    <key>WatchPaths</key>
-    <array>
-        <string>/Library/Preferences/SystemConfiguration</string>
-    </array>
-    <key>StandardOutPath</key><string>/dev/null</string>
-    <key>StandardErrorPath</key><string>/dev/null</string>
-</dict>
-</plist>
-"""
-    with open(plist, "w", encoding="utf-8") as f:
-        f.write(content)
-    uid = os.getuid()
-    subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
-    r = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", plist], capture_output=True, text=True)
-    if r.returncode != 0:
-        r = subprocess.run(["launchctl", "load", "-w", plist], capture_output=True, text=True)
-    if r.returncode != 0:
-        sys.exit(f"Could not load the LaunchAgent: {r.stderr.strip()}")
-    # launchd runs missed StartInterval timers after sleep, and WatchPaths fires on
-    # network changes. login.py waits up to 60 s for Wi-Fi to come back after wake.
-    print("   LaunchAgent runs at login, on network changes, and every 2 minutes.")
+    step("macOS auto-login")
+    print("   Automatic login now runs through the Windows WinUI 3 app.")
+    print("   macOS is no longer supported by this script.")
+    return
 
 
 def main():
@@ -286,8 +310,7 @@ def main():
         sys.exit(f"Unsupported system: {sys.platform}")
 
     step("Done")
-    print("   Test now with:  python login.py")
-    print("   Each run is logged in login.log. You can also set up Android and iPhone by hand (see README.md).")
+    print("   Run the WinUI app (CollegeWifiLogin.exe) to test. Accounts are saved in accounts.csv.")
 
 
 if __name__ == "__main__":

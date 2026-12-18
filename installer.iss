@@ -25,7 +25,7 @@ Name: "{group}\Uninstall College Wi-Fi Login"; Filename: "{uninstallexe}"
 Filename: "{app}\CollegeWifiLogin.exe"; Description: "Launch College Wi-Fi Login"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Start-Process -FilePath '{app}\CollegeWifiLogin.exe' -ArgumentList '--uninstall' -Wait; Start-Sleep -Seconds 4"""; Flags: runhidden waituntilterminated; RunOnceId: "UninstallCollegeWifiLogin"
+Filename: "powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Stop-Process -Name CollegeWifiLogin -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1; Start-Process -FilePath '{app}\CollegeWifiLogin.exe' -ArgumentList '--uninstall' -Wait; Start-Sleep -Seconds 4"""; Flags: runhidden waituntilterminated; RunOnceId: "UninstallCollegeWifiLogin"
 
 [UninstallDelete]
 Type: files; Name: "{app}\accounts.csv"

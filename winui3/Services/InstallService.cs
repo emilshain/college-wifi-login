@@ -10,7 +10,25 @@ namespace CollegeWifiLogin.Services
         private const string TaskName = "CollegeWifiLogin";
         private const string TrayAutostartName = "CollegeWifiLoginTray";
 
-        public static string ExePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "CollegeWifiLogin.exe");
+        public static string ExePath => Path.Combine(AppContext.BaseDirectory, "CollegeWifiLogin.exe");
+
+        public static bool TaskExists()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("schtasks.exe", "/Query /TN " + TaskName)
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                using var p = Process.Start(psi);
+                p?.WaitForExit();
+                return p?.ExitCode == 0;
+            }
+            catch { return false; }
+        }
 
         public static bool RegisterScheduledTask()
         {

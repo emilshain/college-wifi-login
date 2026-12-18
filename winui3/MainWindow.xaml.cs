@@ -20,10 +20,42 @@ namespace CollegeWifiLogin
         public MainWindow()
         {
             InitializeComponent();
+            StatusText.Visibility = Visibility.Collapsed;
             try { this.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico")); } catch { }
             AccountsList.ItemsSource = Accounts;
             foreach (var a in AccountService.Load())
                 Accounts.Add(a);
+            // Size the window to its content (WinUI 3 does not auto-size to content).
+            // Measure with infinite space so the desired size reflects the content, not
+            // the (large) default window size.
+            try
+            {
+                var fe = this.Content as Microsoft.UI.Xaml.FrameworkElement;
+                if (fe != null)
+                {
+                    fe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                    int w = (int)Math.Ceiling(fe.DesiredSize.Width);
+                    int h = (int)Math.Ceiling(fe.DesiredSize.Height);
+                    if (w > 0 && h > 0)
+                    {
+                        try { this.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(w, h)); }
+                        catch { this.AppWindow.Resize(new Windows.Graphics.SizeInt32(w, h + 40)); }
+                    }
+                }
+            }
+            catch { }
+            // Auto-login is the purpose of the app: register the scheduled task and tray
+            // icon once (on first run) so the user does not have to click an install button.
+            // Do not overwrite saved accounts here.
+            try
+            {
+                if (!InstallService.TaskExists())
+                {
+                    InstallService.RegisterScheduledTask();
+                    InstallService.RegisterTrayAutostart();
+                }
+            }
+            catch { }
         }
 
         private void Add_Click(object sender, RoutedEventArgs e)
@@ -32,7 +64,7 @@ namespace CollegeWifiLogin
             Accounts.Add(new Account { Username = UsernameBox.Text, Password = PasswordBox.Password });
             UsernameBox.Text = "";
             PasswordBox.Password = "";
-            StatusText.Text = "Added. Click Save to store.";
+            SetStatus("Added. Click Save to store.");
         }
 
         private void Remove_Click(object sender, RoutedEventArgs e)
@@ -53,9 +85,9 @@ namespace CollegeWifiLogin
             {
                 var imported = ParseCsv(await FileIO.ReadTextAsync(file));
                 foreach (var a in imported) Accounts.Add(a);
-                StatusText.Text = $"Imported {imported.Count} account(s). Click Save to store.";
+                SetStatus($"Imported {imported.Count} account(s). Click Save to store.");
             }
-            catch (Exception ex) { StatusText.Text = "Import failed: " + ex.Message; }
+            catch (Exception ex) { SetStatus("Import failed: " + ex.Message); }
         }
 
         private async void Export_Click(object sender, RoutedEventArgs e)
@@ -69,35 +101,32 @@ namespace CollegeWifiLogin
             if (file == null) return;
             var lines = new[] { "username,password" }.Concat(Accounts.Select(a => $"{a.Username},{a.Password}"));
             await FileIO.WriteTextAsync(file, string.Join("\n", lines));
-            StatusText.Text = $"Exported {Accounts.Count} account(s).";
+            SetStatus($"Exported {Accounts.Count} account(s).");
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)
         {
             AccountService.Save(Accounts.ToList());
-            StatusText.Text = "Saved.";
+            // Accounts changed: re-register so the task uses the updated list (account
+            // data is read from accounts.csv at run time, so registration is idempotent).
+            InstallService.RegisterScheduledTask();
+            InstallService.RegisterTrayAutostart();
+            SetStatus("Saved.");
         }
 
         private async void TryLogin_Click(object sender, RoutedEventArgs e)
         {
-            StatusText.Text = "Running login...";
+            SetStatus("Running login...");
             await LoginRunner.RunAsync();
             var s = StateService.Read();
-            StatusText.Text = s.Message;
+            SetStatus(s.Message);
         }
 
-        private void Install_Click(object sender, RoutedEventArgs e)
-        {
-            AccountService.Save(Accounts.ToList());
-            var ok = InstallService.RegisterScheduledTask();
-            InstallService.RegisterTrayAutostart();
-            StatusText.Text = ok ? "Installed. Task registered." : "Task registration failed.";
-        }
 
-        private void Uninstall_Click(object sender, RoutedEventArgs e)
+        private void SetStatus(string text)
         {
-            InstallService.Uninstall();
-            StatusText.Text = "Uninstalled.";
+            StatusText.Text = text ?? "";
+            StatusText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private static System.Collections.Generic.List<Account> ParseCsv(string text)

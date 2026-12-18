@@ -26,7 +26,7 @@ The tray icon (in the system tray or in the hidden icons overflow) shows one of 
 
 Right-click the icon for **Try login now**, **Setup...** and **Exit**.
 
-To build the app: `pip install pyinstaller` then `python -m PyInstaller --noconfirm --onefile --windowed --name CollegeWifiLogin app.py`. The app is `dist\\CollegeWifiLogin.exe`.
+To build the app: `dotnet publish -c Release -r win-x64 -p:Platform=x64 --self-contained -o publish` from the `winui3` folder. The app is `publish\\CollegeWifiLogin.exe`.
 
 To build the installer: install Inno Setup, then run `ISCC.exe installer.iss`. The installer is `installer\\setup.exe`.
 
@@ -72,6 +72,6 @@ To remove the automatic login:
 
 The portal identifies itself by being reachable at `172.16.16.16:8090`. The script only logs in when that address responds and normal internet access is unavailable.
 
-Run `python login.py` for one manual attempt. Add `--quiet` to skip the "already online" log lines.
+Run `CollegeWifiLogin.exe --run-login` for one manual attempt.
 
 Keep your password out of any file you commit or share.

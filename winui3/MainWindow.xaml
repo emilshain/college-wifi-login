@@ -6,7 +6,7 @@
     <Grid Padding="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <TextBlock Text="College Wi-Fi Login" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,12" />
@@ -16,7 +16,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ListView x:Name="AccountsList" SelectionMode="Single">
+            <ListView x:Name="AccountsList" SelectionMode="Single" MaxHeight="260">
                 <ListView.ItemTemplate>
                     <DataTemplate>
                         <TextBlock Text="{Binding Username}" />
@@ -32,8 +32,6 @@
                 <Button Content="Export CSV" Click="Export_Click" HorizontalAlignment="Stretch" />
                 <Button Content="Save" Click="Save_Click" HorizontalAlignment="Stretch" />
                 <Button Content="Try login" Click="TryLogin_Click" HorizontalAlignment="Stretch" />
-                <Button Content="Install auto-login" Click="Install_Click" HorizontalAlignment="Stretch" />
-                <Button Content="Uninstall" Click="Uninstall_Click" HorizontalAlignment="Stretch" />
             </StackPanel>
         </Grid>
 
