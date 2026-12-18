@@ -1,4 +1,11 @@
 .env
+accounts.csv
+state.json
 __pycache__/
 *.pyc
 login.log
+build/
+dist/
+*.spec
+winui3/bin/
+winui3/obj/
