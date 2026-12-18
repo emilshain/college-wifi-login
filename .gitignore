@@ -9,3 +9,4 @@ dist/
 *.spec
 winui3/bin/
 winui3/obj/
+publish/

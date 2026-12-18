@@ -15,7 +15,7 @@ WizardStyle=modern
 DisableProgramGroupPage=yes
 
 [Files]
-Source: "dist\CollegeWifiLogin.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\College Wi-Fi Login"; Filename: "{app}\CollegeWifiLogin.exe"
