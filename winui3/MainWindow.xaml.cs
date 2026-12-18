@@ -20,6 +20,7 @@ namespace CollegeWifiLogin
         public MainWindow()
         {
             InitializeComponent();
+            try { this.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico")); } catch { }
             AccountsList.ItemsSource = Accounts;
             foreach (var a in AccountService.Load())
                 Accounts.Add(a);
