@@ -26,25 +26,6 @@ namespace CollegeWifiLogin
             AccountsList.ItemsSource = Accounts;
             foreach (var a in AccountService.Load())
                 Accounts.Add(a);
-            // Size the window to its content (WinUI 3 does not auto-size to content).
-            // Measure with infinite space so the desired size reflects the content, not
-            // the (large) default window size.
-            try
-            {
-                var fe = this.Content as Microsoft.UI.Xaml.FrameworkElement;
-                if (fe != null)
-                {
-                    fe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-                    int w = (int)Math.Ceiling(fe.DesiredSize.Width);
-                    int h = (int)Math.Ceiling(fe.DesiredSize.Height);
-                    if (w > 0 && h > 0)
-                    {
-                        try { this.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(w, h)); }
-                        catch { this.AppWindow.Resize(new Windows.Graphics.SizeInt32(w, h + 40)); }
-                    }
-                }
-            }
-            catch { }
             // Auto-login is the purpose of the app: register the scheduled task and tray
             // icon once (on first run) so the user does not have to click an install button.
             // Do not overwrite saved accounts here.
@@ -54,6 +35,32 @@ namespace CollegeWifiLogin
                 {
                     InstallService.RegisterScheduledTask();
                     InstallService.RegisterTrayAutostart();
+                }
+            }
+            catch { }
+        }
+
+        // Size the window to fit the content. The account list can ask for more height
+        // than it shows (it scrolls at MaxHeight), so cap the list height before sizing.
+        public void FitToContent()
+        {
+            try
+            {
+                var fe = this.Content as Microsoft.UI.Xaml.FrameworkElement;
+                if (fe == null) return;
+                fe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                double listH = Math.Min(AccountsList.DesiredSize.Height, AccountsList.MaxHeight);
+                double rowH = Math.Max(listH, RightPanel.DesiredSize.Height);
+                double h = RootGrid.Padding.Top + RootGrid.Padding.Bottom
+                    + TitleText.DesiredSize.Height + TitleText.Margin.Bottom + rowH;
+                if (StatusText.Visibility == Visibility.Visible)
+                    h += StatusText.DesiredSize.Height + StatusText.Margin.Top;
+                int w = (int)Math.Ceiling(fe.DesiredSize.Width);
+                int hi = (int)Math.Ceiling(h);
+                if (w > 0 && hi > 0)
+                {
+                    try { this.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(w, hi)); }
+                    catch { this.AppWindow.Resize(new Windows.Graphics.SizeInt32(w, hi + 40)); }
                 }
             }
             catch { }
@@ -93,6 +100,7 @@ namespace CollegeWifiLogin
             UsernameBox.Text = "";
             PasswordBox.Password = "";
             SetStatus("Added. Click Save to store.");
+            FitToContent();
         }
 
         private void Remove_Click(object sender, RoutedEventArgs e)
@@ -100,6 +108,7 @@ namespace CollegeWifiLogin
             foreach (var a in AccountsList.SelectedItems.Cast<Account>().ToList())
                 Accounts.Remove(a);
             UpdateRemoveButton();
+            FitToContent();
         }
 
         private void AccountsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -110,6 +119,7 @@ namespace CollegeWifiLogin
         private void UpdateRemoveButton()
         {
             RemoveButton.Visibility = AccountsList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            FitToContent();
         }
 
         private async void Import_Click(object sender, RoutedEventArgs e)

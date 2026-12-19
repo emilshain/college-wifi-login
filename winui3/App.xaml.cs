@@ -37,23 +37,7 @@ namespace CollegeWifiLogin
             }
             var window = new MainWindow();
             window.Activate();
-            window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                try
-                {
-                    var fe = window.Content as Microsoft.UI.Xaml.FrameworkElement;
-                    if (fe == null) return;
-                    fe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-                    int w = (int)Math.Ceiling(fe.DesiredSize.Width);
-                    int h = (int)Math.Ceiling(fe.DesiredSize.Height);
-                    if (w > 0 && h > 0)
-                    {
-                        try { window.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(w, h)); }
-                        catch { window.AppWindow.Resize(new Windows.Graphics.SizeInt32(w, h + 40)); }
-                    }
-                }
-                catch { }
-            });
+            window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => window.FitToContent());
         }
     }
 }
