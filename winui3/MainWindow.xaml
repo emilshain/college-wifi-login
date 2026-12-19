@@ -33,7 +33,7 @@
                     <PasswordBox x:Name="PasswordBox" Header="Password" PasswordRevealMode="Hidden" />
                     <Button x:Name="RevealButton" Grid.Column="1" Content="Show" Click="Reveal_Click" VerticalAlignment="Bottom" MinWidth="56" />
                 </Grid>
-                <Button Content="Add account" Click="Add_Click" HorizontalAlignment="Stretch" />
+                <Button x:Name="AddButton" Content="Add account" Click="Add_Click" HorizontalAlignment="Stretch" />
                 <Button x:Name="UpdateButton" Content="Update selected" Click="Update_Click" HorizontalAlignment="Stretch" Visibility="Collapsed" />
                 <Button x:Name="RemoveButton" Content="Remove selected" Click="Remove_Click" HorizontalAlignment="Stretch" Visibility="Collapsed" />
                 <Button Content="Import CSV" Click="Import_Click" HorizontalAlignment="Stretch" />

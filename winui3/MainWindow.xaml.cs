@@ -158,6 +158,16 @@ namespace CollegeWifiLogin
             FitToContent();
         }
 
+        private void ClearInputsIfFromSelection()
+        {
+            if (_inputsFromSelection && UsernameBox.Text == _filledUsername && PasswordBox.Password == _filledPassword)
+            {
+                UsernameBox.Text = "";
+                PasswordBox.Password = "";
+            }
+            _inputsFromSelection = false;
+        }
+
         private void Reveal_Click(object sender, RoutedEventArgs e)
         {
             bool show = PasswordBox.PasswordRevealMode != PasswordRevealMode.Visible;
@@ -177,6 +187,7 @@ namespace CollegeWifiLogin
             int idx = Accounts.IndexOf(selected);
             if (idx < 0) return;
             Accounts[idx] = new Account { Username = UsernameBox.Text, Password = PasswordBox.Password };
+            _inputsFromSelection = false;
             AccountsList.SelectedItems.Clear();
             UsernameBox.Text = "";
             PasswordBox.Password = "";
@@ -192,12 +203,23 @@ namespace CollegeWifiLogin
             FitToContent();
         }
 
+        private bool _inputsFromSelection;
+        private string _filledUsername = "";
+        private string _filledPassword = "";
+
         private void AccountsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (AccountsList.SelectedItems.Count == 1 && AccountsList.SelectedItems[0] is Account a)
             {
                 UsernameBox.Text = a.Username;
                 PasswordBox.Password = a.Password;
+                _filledUsername = a.Username;
+                _filledPassword = a.Password;
+                _inputsFromSelection = true;
+            }
+            else
+            {
+                ClearInputsIfFromSelection();
             }
             UpdateSelectionUi();
         }
@@ -207,9 +229,11 @@ namespace CollegeWifiLogin
             int n = AccountsList.SelectedItems.Count;
             var removeWanted = n > 0 ? Visibility.Visible : Visibility.Collapsed;
             var updateWanted = n == 1 ? Visibility.Visible : Visibility.Collapsed;
-            bool changed = RemoveButton.Visibility != removeWanted || UpdateButton.Visibility != updateWanted;
+            var addWanted = n == 1 ? Visibility.Collapsed : Visibility.Visible;
+            bool changed = RemoveButton.Visibility != removeWanted || UpdateButton.Visibility != updateWanted || AddButton.Visibility != addWanted;
             RemoveButton.Visibility = removeWanted;
             UpdateButton.Visibility = updateWanted;
+            AddButton.Visibility = addWanted;
             if (changed) FitToContent();
         }
 
