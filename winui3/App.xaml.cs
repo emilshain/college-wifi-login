@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
 using System.Windows.Forms;
 using CollegeWifiLogin.Services;
 using Microsoft.UI.Xaml;
@@ -8,6 +9,12 @@ namespace CollegeWifiLogin
 {
     public partial class App : Microsoft.UI.Xaml.Application
     {
+        // One tray process per user session. The main window starts a tray process
+        // when it is not running (for example after the installer restart or after
+        // the user clicked Exit in the tray menu).
+        private const string TrayMutexName = "CollegeWifiLoginTray";
+        private Mutex _trayMutex;
+
         public App()
         {
             InitializeComponent();
@@ -30,6 +37,12 @@ namespace CollegeWifiLogin
             }
             if (Array.IndexOf(cmd, "--tray") >= 0)
             {
+                _trayMutex = new Mutex(true, TrayMutexName, out bool createdNew);
+                if (!createdNew)
+                {
+                    try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
+                    Environment.Exit(0);
+                }
                 var stateFile = System.IO.Path.Combine(AppContext.BaseDirectory, "state.json");
                 TrayService.Start(stateFile);
                 System.Windows.Forms.Application.Run();
@@ -37,7 +50,27 @@ namespace CollegeWifiLogin
             }
             var window = new MainWindow();
             window.Activate();
+            EnsureTray();
             window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => window.FitToContent());
+        }
+
+        private static void EnsureTray()
+        {
+            try
+            {
+                if (Mutex.TryOpenExisting(TrayMutexName, out var existing))
+                {
+                    existing.Dispose();
+                    return;
+                }
+                Process.Start(new ProcessStartInfo(InstallService.ExePath, "--tray")
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = AppContext.BaseDirectory,
+                    CreateNoWindow = true,
+                });
+            }
+            catch { }
         }
     }
 }
