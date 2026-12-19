@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,6 +24,7 @@ namespace CollegeWifiLogin
             StatusText.Visibility = Visibility.Collapsed;
             try { this.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico")); } catch { }
             ApplyTitleBarColors();
+            SetupMinWidth();
             AccountsList.ItemsSource = Accounts;
             foreach (var a in AccountService.Load())
                 Accounts.Add(a);
@@ -69,6 +71,56 @@ namespace CollegeWifiLogin
             catch { }
         }
 
+        // Keep the window wide enough that the account names stay visible.
+        private const int MinWindowWidth = 456;
+        private const uint WM_GETMINMAXINFO = 0x0024;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X; public int Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MINMAXINFO
+        {
+            public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize;
+        }
+
+        private delegate IntPtr SubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData);
+        [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass, IntPtr dwRefData);
+        [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hWnd);
+
+        private SubclassProc _minWidthProc;
+
+        private void SetupMinWidth()
+        {
+            try
+            {
+                var hwnd = WindowNative.GetWindowHandle(this);
+                _minWidthProc = MinWidthProc;
+                SetWindowSubclass(hwnd, _minWidthProc, (UIntPtr)1, IntPtr.Zero);
+            }
+            catch { }
+        }
+
+        private IntPtr MinWidthProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData)
+        {
+            var result = DefSubclassProc(hWnd, msg, wParam, lParam);
+            if (msg == WM_GETMINMAXINFO && lParam != IntPtr.Zero)
+            {
+                try
+                {
+                    var info = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+                    uint dpi = GetDpiForWindow(hWnd);
+                    if (dpi == 0) dpi = 96;
+                    int minW = (int)Math.Ceiling(MinWindowWidth * dpi / 96.0);
+                    if (info.ptMinTrackSize.X < minW) info.ptMinTrackSize.X = minW;
+                    Marshal.StructureToPtr(info, lParam, false);
+                }
+                catch { }
+            }
+            return result;
+        }
+
         // Match the title bar to the page background so it does not stand out.
         private void ApplyTitleBarColors()
         {
@@ -106,27 +158,59 @@ namespace CollegeWifiLogin
             FitToContent();
         }
 
+        private void Reveal_Click(object sender, RoutedEventArgs e)
+        {
+            bool show = PasswordBox.PasswordRevealMode != PasswordRevealMode.Visible;
+            PasswordBox.PasswordRevealMode = show ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;
+            RevealButton.Content = show ? "Hide" : "Show";
+        }
+
+        private void Update_Click(object sender, RoutedEventArgs e)
+        {
+            if (AccountsList.SelectedItems.Count != 1) return;
+            var selected = (Account)AccountsList.SelectedItems[0];
+            if (string.IsNullOrWhiteSpace(UsernameBox.Text))
+            {
+                SetStatus("Username cannot be empty.");
+                return;
+            }
+            int idx = Accounts.IndexOf(selected);
+            if (idx < 0) return;
+            Accounts[idx] = new Account { Username = UsernameBox.Text, Password = PasswordBox.Password };
+            AccountsList.SelectedItems.Clear();
+            UsernameBox.Text = "";
+            PasswordBox.Password = "";
+            SetStatus("Updated. Click Save to store.");
+            UpdateSelectionUi();
+        }
+
         private void Remove_Click(object sender, RoutedEventArgs e)
         {
             foreach (var a in AccountsList.SelectedItems.Cast<Account>().ToList())
                 Accounts.Remove(a);
-            UpdateRemoveButton();
+            UpdateSelectionUi();
             FitToContent();
         }
 
         private void AccountsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            UpdateRemoveButton();
+            if (AccountsList.SelectedItems.Count == 1 && AccountsList.SelectedItems[0] is Account a)
+            {
+                UsernameBox.Text = a.Username;
+                PasswordBox.Password = a.Password;
+            }
+            UpdateSelectionUi();
         }
 
-        private void UpdateRemoveButton()
+        private void UpdateSelectionUi()
         {
-            var wanted = AccountsList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (RemoveButton.Visibility != wanted)
-            {
-                RemoveButton.Visibility = wanted;
-                FitToContent();
-            }
+            int n = AccountsList.SelectedItems.Count;
+            var removeWanted = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var updateWanted = n == 1 ? Visibility.Visible : Visibility.Collapsed;
+            bool changed = RemoveButton.Visibility != removeWanted || UpdateButton.Visibility != updateWanted;
+            RemoveButton.Visibility = removeWanted;
+            UpdateButton.Visibility = updateWanted;
+            if (changed) FitToContent();
         }
 
         private async void Import_Click(object sender, RoutedEventArgs e)
