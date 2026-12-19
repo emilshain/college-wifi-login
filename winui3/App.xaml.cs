@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows.Forms;
 using CollegeWifiLogin.Services;
 using Microsoft.UI.Xaml;
+using WinRT.Interop;
 
 namespace CollegeWifiLogin
 {
@@ -14,10 +15,14 @@ namespace CollegeWifiLogin
         // when it is not running (for example after the installer restart or after
         // the user clicked Exit in the tray menu).
         private const string TrayMutexName = "CollegeWifiLoginTray";
-        // One main window per user session. A second launch focuses the open window.
+        // One main window per user session. A second launch shows the open window.
         private const string WindowMutexName = "CollegeWifiLoginMainWindow";
+        public const string ShowEventName = "CollegeWifiLoginShow";
+        public const string ExitEventName = "CollegeWifiLoginExit";
         private Mutex _trayMutex;
         private Mutex _windowMutex;
+        private EventWaitHandle _showEvent;
+        private EventWaitHandle _exitEvent;
 
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -55,32 +60,52 @@ namespace CollegeWifiLogin
                 System.Windows.Forms.Application.Run();
                 return;
             }
+            _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+            _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
             _windowMutex = new Mutex(true, WindowMutexName, out bool firstWindow);
             if (!firstWindow)
             {
-                FocusExistingWindow();
+                // Ask the open window to show itself, then stop this second process.
+                try { _showEvent.Set(); } catch { }
                 try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
                 Environment.Exit(0);
             }
             var window = new MainWindow();
             window.Activate();
             EnsureTray();
+            StartWindowListeners(window);
             window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => window.FitToContent());
         }
 
-        private static void FocusExistingWindow()
+        // The window hides to the tray when it is closed. A background thread waits
+        // for "show" requests (new launch or tray menu) and for the tray Exit menu.
+        private void StartWindowListeners(MainWindow window)
         {
             try
             {
-                foreach (var p in Process.GetProcessesByName("CollegeWifiLogin"))
+                var hwnd = WindowNative.GetWindowHandle(window);
+                var thread = new Thread(() =>
                 {
-                    if (p.Id == Environment.ProcessId) continue;
-                    var h = p.MainWindowHandle;
-                    if (h == IntPtr.Zero) continue;
-                    ShowWindow(h, 9); // SW_RESTORE
-                    SetForegroundWindow(h);
-                    break;
-                }
+                    var handles = new WaitHandle[] { _showEvent, _exitEvent };
+                    while (true)
+                    {
+                        int i = WaitHandle.WaitAny(handles);
+                        if (i == 0)
+                        {
+                            window.DispatcherQueue.TryEnqueue(() =>
+                            {
+                                ShowWindow(hwnd, 9); // SW_RESTORE
+                                SetForegroundWindow(hwnd);
+                            });
+                        }
+                        else if (i == 1)
+                        {
+                            window.DispatcherQueue.TryEnqueue(() => Environment.Exit(0));
+                        }
+                    }
+                })
+                { IsBackground = true };
+                thread.Start();
             }
             catch { }
         }

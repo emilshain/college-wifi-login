@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
+using Microsoft.UI.Windowing;
 using CollegeWifiLogin.Models;
 using CollegeWifiLogin.Services;
 
@@ -18,9 +19,13 @@ namespace CollegeWifiLogin
     {
         public ObservableCollection<Account> Accounts { get; } = new();
 
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        private const int SW_HIDE = 0;
+
         public MainWindow()
         {
             InitializeComponent();
+            try { this.AppWindow.Closing += OnWindowClosing; } catch { }
             StatusText.Visibility = Visibility.Collapsed;
             try { this.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico")); } catch { }
             ApplyTitleBarColors();
@@ -38,6 +43,19 @@ namespace CollegeWifiLogin
                     InstallService.RegisterScheduledTask();
                     InstallService.RegisterTrayAutostart();
                 }
+            }
+            catch { }
+        }
+
+        // Closing the window hides it to the tray. The process stays alive so the
+        // tray icon and login keep working. Use Exit in the tray menu to quit.
+        private void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+        {
+            args.Cancel = true;
+            try
+            {
+                var hwnd = WindowNative.GetWindowHandle(this);
+                ShowWindow(hwnd, SW_HIDE);
             }
             catch { }
         }

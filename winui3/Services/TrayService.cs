@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Timers;
 using System.Windows.Forms;
 
@@ -28,7 +29,31 @@ namespace CollegeWifiLogin.Services
             menu.Items.Add("Try login now", null, (s, e) => { System.Threading.Tasks.Task.Run(() => LoginRunner.RunAsync()); });
             menu.Items.Add("Setup...", null, (s, e) => { try { Process.Start(new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true }); } catch { } });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit", null, (s, e) => { _icon.Visible = false; Application.Exit(); });
+            menu.Items.Add("Exit", null, (s, e) =>
+            {
+                // Stop the setup window process too, then stop the tray.
+                try
+                {
+                    if (EventWaitHandle.TryOpenExisting("CollegeWifiLoginExit", out var exitEvent))
+                    {
+                        exitEvent.Set();
+                        exitEvent.Dispose();
+                        Thread.Sleep(1500);
+                    }
+                }
+                catch { }
+                try
+                {
+                    foreach (var p in Process.GetProcessesByName("CollegeWifiLogin"))
+                    {
+                        if (p.Id == Environment.ProcessId) continue;
+                        try { p.Kill(); } catch { }
+                    }
+                }
+                catch { }
+                _icon.Visible = false;
+                Application.Exit();
+            });
             _icon.ContextMenuStrip = menu;
 
             _timer = new System.Timers.Timer(1000);
