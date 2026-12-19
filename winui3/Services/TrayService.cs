@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
-using System.Timers;
 using System.Windows.Forms;
 
 namespace CollegeWifiLogin.Services
@@ -12,54 +11,54 @@ namespace CollegeWifiLogin.Services
     public static class TrayService
     {
         private static NotifyIcon _icon;
-        private static System.Timers.Timer _timer;
+        private static System.Windows.Forms.Timer _timer;
         private static string _stateFile;
 
-        public static void Start(string stateFile)
+        // Runs a Windows Forms message loop on its own thread so the tray icon
+        // works inside the WinUI app process. Start is called once per process.
+        public static void Start(string stateFile, Action onShow, Action onLogin)
         {
             _stateFile = stateFile;
-            if (_icon != null) return;
-            _icon = new NotifyIcon
+            var thread = new Thread(() =>
             {
-                Visible = true,
-                Text = "College Wi-Fi: inactive",
-                Icon = MakeIcon(Color.Gray, "inactive"),
-            };
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Try login now", null, (s, e) => { System.Threading.Tasks.Task.Run(() => LoginRunner.RunAsync()); });
-            menu.Items.Add("Setup...", null, (s, e) => { try { Process.Start(new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true }); } catch { } });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit", null, (s, e) =>
-            {
-                // Stop the setup window process too, then stop the tray.
-                try
+                if (_icon != null) return;
+                _icon = new NotifyIcon
                 {
-                    if (EventWaitHandle.TryOpenExisting("CollegeWifiLoginExit", out var exitEvent))
-                    {
-                        exitEvent.Set();
-                        exitEvent.Dispose();
-                        Thread.Sleep(1500);
-                    }
-                }
-                catch { }
-                try
+                    Visible = true,
+                    Text = "College Wi-Fi: inactive",
+                    Icon = MakeIcon(Color.Gray, "inactive"),
+                };
+                var menu = new ContextMenuStrip();
+                menu.Items.Add("Try login now", null, (s, e) => onLogin?.Invoke());
+                menu.Items.Add("Setup...", null, (s, e) => onShow?.Invoke());
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add("Exit", null, (s, e) =>
                 {
-                    foreach (var p in Process.GetProcessesByName("CollegeWifiLogin"))
+                    // Exit ends this process and any other app process that may exist.
+                    try
                     {
-                        if (p.Id == Environment.ProcessId) continue;
-                        try { p.Kill(); } catch { }
+                        foreach (var p in Process.GetProcessesByName("CollegeWifiLogin"))
+                        {
+                            if (p.Id == Environment.ProcessId) continue;
+                            try { p.Kill(); } catch { }
+                        }
                     }
-                }
-                catch { }
-                _icon.Visible = false;
-                Application.Exit();
-            });
-            _icon.ContextMenuStrip = menu;
+                    catch { }
+                    try { _timer?.Stop(); } catch { }
+                    try { _icon.Visible = false; _icon.Dispose(); } catch { }
+                    Environment.Exit(0);
+                });
+                _icon.ContextMenuStrip = menu;
 
-            _timer = new System.Timers.Timer(1000);
-            _timer.Elapsed += (s, e) => Refresh();
-            _timer.Start();
-            Refresh();
+                _timer = new System.Windows.Forms.Timer { Interval = 1000 };
+                _timer.Tick += (s, e) => Refresh();
+                _timer.Start();
+                Refresh();
+                Application.Run();
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
         }
 
         private static void Refresh()

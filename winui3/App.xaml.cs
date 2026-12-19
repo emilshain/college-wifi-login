@@ -11,18 +11,15 @@ namespace CollegeWifiLogin
 {
     public partial class App : Microsoft.UI.Xaml.Application
     {
-        // One tray process per user session. The main window starts a tray process
-        // when it is not running (for example after the installer restart or after
-        // the user clicked Exit in the tray menu).
-        private const string TrayMutexName = "CollegeWifiLoginTray";
-        // One main window per user session. A second launch shows the open window.
-        private const string WindowMutexName = "CollegeWifiLoginMainWindow";
+        // One app process per user session. It owns both the tray icon and the
+        // setup window, so no duplicate processes can run.
+        private const string InstanceMutexName = "CollegeWifiLoginInstance";
         public const string ShowEventName = "CollegeWifiLoginShow";
-        public const string ExitEventName = "CollegeWifiLoginExit";
-        private Mutex _trayMutex;
-        private Mutex _windowMutex;
+        public const string RunLoginEventName = "CollegeWifiLoginRunLogin";
+        private Mutex _instanceMutex;
         private EventWaitHandle _showEvent;
-        private EventWaitHandle _exitEvent;
+        private EventWaitHandle _runLoginEvent;
+        private MainWindow _window;
 
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -35,50 +32,72 @@ namespace CollegeWifiLogin
         protected override void OnLaunched(LaunchActivatedEventArgs args)
         {
             var cmd = Environment.GetCommandLineArgs();
-            if (Array.IndexOf(cmd, "--run-login") >= 0)
-            {
-                System.Threading.Tasks.Task.Run(() => LoginRunner.RunAsync()).GetAwaiter().GetResult();
-                try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
-                Environment.Exit(0);
-            }
+            bool runLogin = Array.IndexOf(cmd, "--run-login") >= 0;
+            bool trayOnly = Array.IndexOf(cmd, "--tray") >= 0;
             if (Array.IndexOf(cmd, "--uninstall") >= 0)
             {
                 InstallService.Uninstall();
                 try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
                 Environment.Exit(0);
             }
-            if (Array.IndexOf(cmd, "--tray") >= 0)
-            {
-                _trayMutex = new Mutex(true, TrayMutexName, out bool createdNew);
-                if (!createdNew)
-                {
-                    try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
-                    Environment.Exit(0);
-                }
-                var stateFile = System.IO.Path.Combine(AppContext.BaseDirectory, "state.json");
-                TrayService.Start(stateFile);
-                System.Windows.Forms.Application.Run();
-                return;
-            }
+
             _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-            _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
-            _windowMutex = new Mutex(true, WindowMutexName, out bool firstWindow);
-            if (!firstWindow)
+            _runLoginEvent = new EventWaitHandle(false, EventResetMode.AutoReset, RunLoginEventName);
+            _instanceMutex = new Mutex(true, InstanceMutexName, out bool isFirst);
+            if (!isFirst)
             {
-                // Ask the open window to show itself, then stop this second process.
-                try { _showEvent.Set(); } catch { }
+                // Another process is the app host. Ask it to act, then stop.
+                try
+                {
+                    if (runLogin) _runLoginEvent.Set();
+                    else if (!trayOnly) _showEvent.Set();
+                }
+                catch { }
                 try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
                 Environment.Exit(0);
             }
-            var window = new MainWindow();
-            window.Activate();
-            EnsureTray();
-            StartWindowListeners(window);
-            window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => window.FitToContent());
+
+            _window = new MainWindow();
+            _window.Activate();
+            bool headless = runLogin || trayOnly;
+            if (headless)
+            {
+                // Scheduled login and tray autostart start with the tray icon only.
+                try
+                {
+                    var hwnd = WindowNative.GetWindowHandle(_window);
+                    ShowWindow(hwnd, 0); // SW_HIDE
+                }
+                catch { }
+            }
+
+            // The tray icon is always shown while this process runs.
+            var stateFile = System.IO.Path.Combine(AppContext.BaseDirectory, "state.json");
+            TrayService.Start(
+                stateFile,
+                onShow: () => _window?.DispatcherQueue.TryEnqueue(() =>
+                {
+                    try
+                    {
+                        var hwnd = WindowNative.GetWindowHandle(_window);
+                        ShowWindow(hwnd, 9); // SW_RESTORE
+                        SetForegroundWindow(hwnd);
+                    }
+                    catch { }
+                }),
+                onLogin: () => LoginRunner.RunInBackground());
+
+            StartWindowListeners(_window);
+
+            if (runLogin)
+                LoginRunner.RunInBackground();
+
+            if (!headless)
+                _window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _window.FitToContent());
         }
 
-        // The window hides to the tray when it is closed. A background thread waits
-        // for "show" requests (new launch or tray menu) and for the tray Exit menu.
+        // A new launch asks the host to show the window. A scheduled login asks
+        // the host to run a login. Either way, no second app process stays alive.
         private void StartWindowListeners(MainWindow window)
         {
             try
@@ -86,7 +105,7 @@ namespace CollegeWifiLogin
                 var hwnd = WindowNative.GetWindowHandle(window);
                 var thread = new Thread(() =>
                 {
-                    var handles = new WaitHandle[] { _showEvent, _exitEvent };
+                    var handles = new WaitHandle[] { _showEvent, _runLoginEvent };
                     while (true)
                     {
                         int i = WaitHandle.WaitAny(handles);
@@ -94,37 +113,22 @@ namespace CollegeWifiLogin
                         {
                             window.DispatcherQueue.TryEnqueue(() =>
                             {
-                                ShowWindow(hwnd, 9); // SW_RESTORE
-                                SetForegroundWindow(hwnd);
+                                try
+                                {
+                                    ShowWindow(hwnd, 9); // SW_RESTORE
+                                    SetForegroundWindow(hwnd);
+                                }
+                                catch { }
                             });
                         }
                         else if (i == 1)
                         {
-                            window.DispatcherQueue.TryEnqueue(() => Environment.Exit(0));
+                            LoginRunner.RunInBackground();
                         }
                     }
                 })
                 { IsBackground = true };
                 thread.Start();
-            }
-            catch { }
-        }
-
-        private static void EnsureTray()
-        {
-            try
-            {
-                if (Mutex.TryOpenExisting(TrayMutexName, out var existing))
-                {
-                    existing.Dispose();
-                    return;
-                }
-                Process.Start(new ProcessStartInfo(InstallService.ExePath, "--tray")
-                {
-                    UseShellExecute = false,
-                    WorkingDirectory = AppContext.BaseDirectory,
-                    CreateNoWindow = true,
-                });
             }
             catch { }
         }
