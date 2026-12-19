@@ -16,15 +16,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ListView x:Name="AccountsList" SelectionMode="Multiple" MaxHeight="260" Padding="0" VerticalAlignment="Top" SelectionChanged="AccountsList_SelectionChanged">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem">
-                        <Setter Property="MinHeight" Value="0" />
-                        <Setter Property="Padding" Value="8,1" />
-                        <Setter Property="Margin" Value="0" />
-                        <Setter Property="HorizontalContentAlignment" Value="Left" />
-                    </Style>
-                </ListView.ItemContainerStyle>
+            <ListView x:Name="AccountsList" SelectionMode="Multiple" MaxHeight="260" VerticalAlignment="Top" SelectionChanged="AccountsList_SelectionChanged">
                 <ListView.ItemTemplate>
                     <DataTemplate>
                         <TextBlock Text="{Binding Username}" />
