@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using CollegeWifiLogin.Services;
@@ -13,7 +14,13 @@ namespace CollegeWifiLogin
         // when it is not running (for example after the installer restart or after
         // the user clicked Exit in the tray menu).
         private const string TrayMutexName = "CollegeWifiLoginTray";
+        // One main window per user session. A second launch focuses the open window.
+        private const string WindowMutexName = "CollegeWifiLoginMainWindow";
         private Mutex _trayMutex;
+        private Mutex _windowMutex;
+
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
 
         public App()
         {
@@ -48,10 +55,34 @@ namespace CollegeWifiLogin
                 System.Windows.Forms.Application.Run();
                 return;
             }
+            _windowMutex = new Mutex(true, WindowMutexName, out bool firstWindow);
+            if (!firstWindow)
+            {
+                FocusExistingWindow();
+                try { Microsoft.UI.Xaml.Application.Current.Exit(); } catch { }
+                Environment.Exit(0);
+            }
             var window = new MainWindow();
             window.Activate();
             EnsureTray();
             window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => window.FitToContent());
+        }
+
+        private static void FocusExistingWindow()
+        {
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("CollegeWifiLogin"))
+                {
+                    if (p.Id == Environment.ProcessId) continue;
+                    var h = p.MainWindowHandle;
+                    if (h == IntPtr.Zero) continue;
+                    ShowWindow(h, 9); // SW_RESTORE
+                    SetForegroundWindow(h);
+                    break;
+                }
+            }
+            catch { }
         }
 
         private static void EnsureTray()

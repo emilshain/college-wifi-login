@@ -16,13 +16,20 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ListView x:Name="AccountsList" SelectionMode="Multiple" SelectionChanged="AccountsList_SelectionChanged">
-                <ListView.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Username}" />
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <CheckBox x:Name="SelectAllCheckBox" Content="Select all" Click="SelectAll_Click" Margin="0,0,0,4" />
+                <ListView Grid.Row="1" x:Name="AccountsList" SelectionMode="Multiple" SelectionChanged="AccountsList_SelectionChanged">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Username}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
             <StackPanel x:Name="RightPanel" Grid.Column="1" Spacing="8" Margin="12,0,0,0" Width="220">
                 <TextBox x:Name="UsernameBox" Header="Username" />
                 <Grid ColumnSpacing="8">

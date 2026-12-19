@@ -55,7 +55,8 @@ namespace CollegeWifiLogin
                 if (fe == null) return;
                 fe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
                 double listH = Math.Min(AccountsList.DesiredSize.Height, ListFitCap);
-                double rowH = Math.Max(listH, RightPanel.DesiredSize.Height);
+                double leftH = listH + SelectAllCheckBox.DesiredSize.Height + SelectAllCheckBox.Margin.Bottom;
+                double rowH = Math.Max(leftH, RightPanel.DesiredSize.Height);
                 double h = RootGrid.Padding.Top + RootGrid.Padding.Bottom
                     + TitleText.DesiredSize.Height + TitleText.Margin.Bottom + rowH;
                 if (StatusText.Visibility == Visibility.Visible)
@@ -73,6 +74,7 @@ namespace CollegeWifiLogin
 
         // Keep the window wide enough that the account names stay visible.
         private const int MinWindowWidth = 456;
+        private const int MinWindowHeight = 420;
         private const uint WM_GETMINMAXINFO = 0x0024;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -113,7 +115,9 @@ namespace CollegeWifiLogin
                     uint dpi = GetDpiForWindow(hWnd);
                     if (dpi == 0) dpi = 96;
                     int minW = (int)Math.Ceiling(MinWindowWidth * dpi / 96.0);
+                    int minH = (int)Math.Ceiling(MinWindowHeight * dpi / 96.0);
                     if (info.ptMinTrackSize.X < minW) info.ptMinTrackSize.X = minW;
+                    if (info.ptMinTrackSize.Y < minH) info.ptMinTrackSize.Y = minH;
                     Marshal.StructureToPtr(info, lParam, false);
                 }
                 catch { }
@@ -204,8 +208,18 @@ namespace CollegeWifiLogin
         }
 
         private bool _inputsFromSelection;
+        private bool _syncingSelectAll;
         private string _filledUsername = "";
         private string _filledPassword = "";
+
+        private void SelectAll_Click(object sender, RoutedEventArgs e)
+        {
+            if (_syncingSelectAll) return;
+            if (SelectAllCheckBox.IsChecked == true)
+                AccountsList.SelectAll();
+            else
+                AccountsList.SelectedItems.Clear();
+        }
 
         private void AccountsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -227,6 +241,9 @@ namespace CollegeWifiLogin
         private void UpdateSelectionUi()
         {
             int n = AccountsList.SelectedItems.Count;
+            _syncingSelectAll = true;
+            SelectAllCheckBox.IsChecked = n > 0 && n == Accounts.Count;
+            _syncingSelectAll = false;
             var removeWanted = n > 0 ? Visibility.Visible : Visibility.Collapsed;
             var updateWanted = n == 1 ? Visibility.Visible : Visibility.Collapsed;
             var addWanted = n == 1 ? Visibility.Collapsed : Visibility.Visible;
