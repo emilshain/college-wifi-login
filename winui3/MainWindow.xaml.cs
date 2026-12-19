@@ -40,8 +40,11 @@ namespace CollegeWifiLogin
             catch { }
         }
 
-        // Size the window to fit the content. The account list can ask for more height
-        // than it shows (it scrolls at MaxHeight), so cap the list height before sizing.
+        // Size the window to fit the content. The account list stretches to fill the
+        // window when the user resizes it, so cap the list height used for the first
+        // fit (beyond that the list scrolls inside the stretched area).
+        private const double ListFitCap = 260;
+
         public void FitToContent()
         {
             try
@@ -49,7 +52,7 @@ namespace CollegeWifiLogin
                 var fe = this.Content as Microsoft.UI.Xaml.FrameworkElement;
                 if (fe == null) return;
                 fe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-                double listH = Math.Min(AccountsList.DesiredSize.Height, AccountsList.MaxHeight);
+                double listH = Math.Min(AccountsList.DesiredSize.Height, ListFitCap);
                 double rowH = Math.Max(listH, RightPanel.DesiredSize.Height);
                 double h = RootGrid.Padding.Top + RootGrid.Padding.Bottom
                     + TitleText.DesiredSize.Height + TitleText.Margin.Bottom + rowH;
@@ -118,8 +121,12 @@ namespace CollegeWifiLogin
 
         private void UpdateRemoveButton()
         {
-            RemoveButton.Visibility = AccountsList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            FitToContent();
+            var wanted = AccountsList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (RemoveButton.Visibility != wanted)
+            {
+                RemoveButton.Visibility = wanted;
+                FitToContent();
+            }
         }
 
         private async void Import_Click(object sender, RoutedEventArgs e)
