@@ -22,6 +22,7 @@ namespace CollegeWifiLogin
             InitializeComponent();
             StatusText.Visibility = Visibility.Collapsed;
             try { this.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico")); } catch { }
+            ApplyTitleBarColors();
             AccountsList.ItemsSource = Accounts;
             foreach (var a in AccountService.Load())
                 Accounts.Add(a);
@@ -58,6 +59,33 @@ namespace CollegeWifiLogin
             catch { }
         }
 
+        // Match the title bar to the page background so it does not stand out.
+        private void ApplyTitleBarColors()
+        {
+            try
+            {
+                var tb = this.AppWindow.TitleBar;
+                var bg = ((Microsoft.UI.Xaml.Media.SolidColorBrush)RootGrid.Background).Color;
+                bool dark = (bg.R + bg.G + bg.B) < 384;
+                var fg = dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+                var hover = dark ? Windows.UI.Color.FromArgb(255, 40, 40, 40) : Windows.UI.Color.FromArgb(255, 230, 230, 230);
+                var pressed = dark ? Windows.UI.Color.FromArgb(255, 50, 50, 50) : Windows.UI.Color.FromArgb(255, 220, 220, 220);
+                tb.BackgroundColor = bg;
+                tb.InactiveBackgroundColor = bg;
+                tb.ForegroundColor = fg;
+                tb.InactiveForegroundColor = Windows.UI.Color.FromArgb(255, 120, 120, 120);
+                tb.ButtonBackgroundColor = bg;
+                tb.ButtonInactiveBackgroundColor = bg;
+                tb.ButtonForegroundColor = fg;
+                tb.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(255, 120, 120, 120);
+                tb.ButtonHoverBackgroundColor = hover;
+                tb.ButtonHoverForegroundColor = fg;
+                tb.ButtonPressedBackgroundColor = pressed;
+                tb.ButtonPressedForegroundColor = fg;
+            }
+            catch { }
+        }
+
         private void Add_Click(object sender, RoutedEventArgs e)
         {
             if (string.IsNullOrWhiteSpace(UsernameBox.Text)) return;
@@ -69,8 +97,19 @@ namespace CollegeWifiLogin
 
         private void Remove_Click(object sender, RoutedEventArgs e)
         {
-            if (AccountsList.SelectedItem is Account a)
+            foreach (var a in AccountsList.SelectedItems.Cast<Account>().ToList())
                 Accounts.Remove(a);
+            UpdateRemoveButton();
+        }
+
+        private void AccountsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateRemoveButton();
+        }
+
+        private void UpdateRemoveButton()
+        {
+            RemoveButton.Visibility = AccountsList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void Import_Click(object sender, RoutedEventArgs e)
