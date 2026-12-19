@@ -63,6 +63,7 @@ namespace CollegeWifiLogin
                     h += StatusText.DesiredSize.Height + StatusText.Margin.Top;
                 int w = (int)Math.Ceiling(fe.DesiredSize.Width);
                 int hi = (int)Math.Ceiling(h);
+                UpdateMinHeight();
                 if (w > 0 && hi > 0)
                 {
                     try { this.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(w, hi)); }
@@ -72,9 +73,30 @@ namespace CollegeWifiLogin
             catch { }
         }
 
-        // Keep the window wide enough that the account names stay visible.
+        // Minimum window height: the right panel with the buttons that are shown
+        // now, plus the title, padding and status text. This keeps every button
+        // visible when the user shrinks the window.
+        private void UpdateMinHeight()
+        {
+            try
+            {
+                RightPanel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                double titleH = TitleText.DesiredSize.Height;
+                if (titleH <= 0) titleH = 40;
+                double h = RootGrid.Padding.Top + RootGrid.Padding.Bottom
+                    + titleH + TitleText.Margin.Bottom
+                    + RightPanel.DesiredSize.Height;
+                if (StatusText.Visibility == Visibility.Visible)
+                    h += StatusText.DesiredSize.Height + StatusText.Margin.Top;
+                if (h > 0) _minHeightDip = Math.Ceiling(h);
+            }
+            catch { }
+        }
+
+        // Keep the window wide enough that the account names stay visible, and tall
+        // enough that every button in the right panel stays visible.
         private const int MinWindowWidth = 456;
-        private const int MinWindowHeight = 420;
+        private double _minHeightDip = 420;
         private const uint WM_GETMINMAXINFO = 0x0024;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -115,7 +137,8 @@ namespace CollegeWifiLogin
                     uint dpi = GetDpiForWindow(hWnd);
                     if (dpi == 0) dpi = 96;
                     int minW = (int)Math.Ceiling(MinWindowWidth * dpi / 96.0);
-                    int minH = (int)Math.Ceiling(MinWindowHeight * dpi / 96.0);
+                    // _minHeightDip is the client height; add the title bar and border.
+                    int minH = (int)Math.Ceiling((_minHeightDip + 40) * dpi / 96.0);
                     if (info.ptMinTrackSize.X < minW) info.ptMinTrackSize.X = minW;
                     if (info.ptMinTrackSize.Y < minH) info.ptMinTrackSize.Y = minH;
                     Marshal.StructureToPtr(info, lParam, false);
@@ -308,6 +331,7 @@ namespace CollegeWifiLogin
         {
             StatusText.Text = text ?? "";
             StatusText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+            UpdateMinHeight();
         }
 
         private static System.Collections.Generic.List<Account> ParseCsv(string text)
