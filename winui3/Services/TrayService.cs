@@ -6,6 +6,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace CollegeWifiLogin.Services
 {
@@ -16,6 +17,7 @@ namespace CollegeWifiLogin.Services
         private static string _stateFile;
         private static string _lastState;
         private static string _lastText;
+        private static bool _promoted;
         private static readonly Dictionary<string, Icon> Icons = new Dictionary<string, Icon>();
 
         // Runs a Windows Forms message loop on its own thread so the tray icon
@@ -26,6 +28,9 @@ namespace CollegeWifiLogin.Services
             var thread = new Thread(() =>
             {
                 if (_icon != null) return;
+                // On Windows 11 new tray icons go to the hidden overflow area.
+                // Promote this icon so it is always visible in the tray.
+                EnsurePromoted();
                 _icon = new NotifyIcon
                 {
                     Visible = true,
@@ -49,7 +54,10 @@ namespace CollegeWifiLogin.Services
                     }
                     catch { }
                     try { _timer?.Stop(); } catch { }
-                    try { _icon.Visible = false; _icon.Dispose(); } catch { }
+                    try { _icon.Visible = false; } catch { }
+                    // End at once. Disposing the icon or shutting down WinUI
+                    // from this thread makes the exit slow.
+                    try { Process.GetCurrentProcess().Kill(); } catch { }
                     Environment.Exit(0);
                 });
                 _icon.ContextMenuStrip = menu;
@@ -76,6 +84,7 @@ namespace CollegeWifiLogin.Services
                 var msg = doc.RootElement.TryGetProperty("message", out var m) ? m.GetString() : "";
                 if (string.IsNullOrWhiteSpace(state)) state = "inactive";
                 if (_icon == null) return;
+                if (!_promoted) EnsurePromoted();
 
                 // Only update the tray when the state or tooltip text changes.
                 if (state != _lastState)
@@ -92,6 +101,34 @@ namespace CollegeWifiLogin.Services
                     _icon.Text = text;
                     _lastText = text;
                 }
+            }
+            catch { }
+        }
+
+        private static void EnsurePromoted()
+        {
+            if (_promoted) return;
+            try
+            {
+                var exe = Environment.ProcessPath;
+                if (string.IsNullOrEmpty(exe)) return;
+                using var root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings", true);
+                if (root == null) return;
+                bool found = false;
+                foreach (var name in root.GetSubKeyNames())
+                {
+                    using var k = root.OpenSubKey(name, true);
+                    if (k == null) continue;
+                    var path = k.GetValue("ExecutablePath") as string;
+                    if (string.IsNullOrEmpty(path)) continue;
+                    if (!string.Equals(path, exe, StringComparison.OrdinalIgnoreCase)) continue;
+                    found = true;
+                    if (!(k.GetValue("IsPromoted") is int v && v == 1))
+                        k.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                }
+                // Explorer creates the key when the icon first appears, so keep
+                // trying until the key exists.
+                if (found) _promoted = true;
             }
             catch { }
         }

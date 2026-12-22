@@ -39,18 +39,21 @@ namespace CollegeWifiLogin.Services
         {
             _ = Task.Run(async () =>
             {
-                try { await CheckAsync(allowBackoff: false); } catch { }
+                try { await CheckAsync(allowBackoff: false, waitForGate: true); } catch { }
             });
         }
 
         public static async Task RunAsync(bool quiet = false)
         {
-            await CheckAsync(allowBackoff: false);
+            await CheckAsync(allowBackoff: false, waitForGate: true);
         }
 
-        private static async Task CheckAsync(bool allowBackoff)
+        private static async Task CheckAsync(bool allowBackoff, bool waitForGate = false)
         {
-            if (!Gate.Wait(0)) return;
+            // Manual requests wait so a click during a monitor check still runs.
+            // Monitor checks skip when a login is already in progress.
+            if (waitForGate) await Gate.WaitAsync();
+            else if (!Gate.Wait(0)) return;
             try
             {
                 if (await LoginService.HasInternetAsync())

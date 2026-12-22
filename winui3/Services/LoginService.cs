@@ -30,7 +30,11 @@ namespace CollegeWifiLogin.Services
 
         public static async Task<bool> PortalReachableAsync()
         {
-            try { await GetQuickAsync(Portal, 3); return true; }
+            try
+            {
+                var r = await GetQuickAsync(Portal, 3);
+                return (int)r.StatusCode >= 200 && (int)r.StatusCode < 400;
+            }
             catch { return false; }
         }
 
@@ -50,12 +54,10 @@ namespace CollegeWifiLogin.Services
                 var text = await r.Content.ReadAsStringAsync();
                 if (text.Contains("LIVE")) return true;
                 // The internet connection can take a moment to come up after login.
-                for (int i = 0; i < 3; i++)
-                {
-                    if (await HasInternetAsync()) return true;
-                    await Task.Delay(1000);
-                }
-                return false;
+                // Check twice so a failed account does not add a long delay.
+                if (await HasInternetAsync()) return true;
+                await Task.Delay(400);
+                return await HasInternetAsync();
             }
             catch { return false; }
         }
