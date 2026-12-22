@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -88,6 +89,16 @@ namespace CollegeWifiLogin
                 onLogin: () => LoginRunner.RunInBackground());
 
             StartWindowListeners(_window);
+
+            // Live detection: the tray state follows the network without waiting
+            // for the scheduled task. Network changes also trigger an immediate check.
+            LoginRunner.StartMonitor();
+            try
+            {
+                NetworkChange.NetworkAvailabilityChanged += (s, e) => LoginRunner.RunInBackground();
+                NetworkChange.NetworkAddressChanged += (s, e) => LoginRunner.RunInBackground();
+            }
+            catch { }
 
             if (runLogin)
                 LoginRunner.RunInBackground();

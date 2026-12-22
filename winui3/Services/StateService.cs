@@ -6,23 +6,36 @@ namespace CollegeWifiLogin.Services
 {
     public static class StateService
     {
+        private static readonly object _lock = new object();
+        private static string _lastState;
+        private static string _lastMessage;
+
         private static string FilePath => System.IO.Path.Combine(AppContext.BaseDirectory, "state.json");
 
         public static void Write(string state, string message = "")
         {
-            var data = new
+            lock (_lock)
             {
-                state,
-                message,
-                time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-            };
-            var tmp = FilePath + ".tmp";
-            try
-            {
-                File.WriteAllText(tmp, JsonSerializer.Serialize(data));
-                File.Move(tmp, FilePath, overwrite: true);
+                // Skip identical writes so the monitor does not rewrite the file
+                // every few seconds when nothing changed.
+                if (state == _lastState && message == _lastMessage && File.Exists(FilePath))
+                    return;
+                var data = new
+                {
+                    state,
+                    message,
+                    time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                };
+                var tmp = FilePath + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, JsonSerializer.Serialize(data));
+                    File.Move(tmp, FilePath, overwrite: true);
+                    _lastState = state;
+                    _lastMessage = message;
+                }
+                catch { }
             }
-            catch { }
         }
 
         public static (string State, string Message) Read()

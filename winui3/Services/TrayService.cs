@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Diagnostics;
 using System.IO;
@@ -13,6 +14,9 @@ namespace CollegeWifiLogin.Services
         private static NotifyIcon _icon;
         private static System.Windows.Forms.Timer _timer;
         private static string _stateFile;
+        private static string _lastState;
+        private static string _lastText;
+        private static readonly Dictionary<string, Icon> Icons = new Dictionary<string, Icon>();
 
         // Runs a Windows Forms message loop on its own thread so the tray icon
         // works inside the WinUI app process. Start is called once per process.
@@ -26,7 +30,7 @@ namespace CollegeWifiLogin.Services
                 {
                     Visible = true,
                     Text = "College Wi-Fi: inactive",
-                    Icon = MakeIcon(Color.Gray, "inactive"),
+                    Icon = GetIcon("inactive"),
                 };
                 var menu = new ContextMenuStrip();
                 menu.Items.Add("Try login now", null, (s, e) => onLogin?.Invoke());
@@ -50,7 +54,7 @@ namespace CollegeWifiLogin.Services
                 });
                 _icon.ContextMenuStrip = menu;
 
-                _timer = new System.Windows.Forms.Timer { Interval = 1000 };
+                _timer = new System.Windows.Forms.Timer { Interval = 500 };
                 _timer.Tick += (s, e) => Refresh();
                 _timer.Start();
                 Refresh();
@@ -70,26 +74,47 @@ namespace CollegeWifiLogin.Services
                 using var doc = JsonDocument.Parse(json);
                 var state = doc.RootElement.TryGetProperty("state", out var s) ? s.GetString() : "inactive";
                 var msg = doc.RootElement.TryGetProperty("message", out var m) ? m.GetString() : "";
-                Color color = state switch
+                if (string.IsNullOrWhiteSpace(state)) state = "inactive";
+                if (_icon == null) return;
+
+                // Only update the tray when the state or tooltip text changes.
+                if (state != _lastState)
                 {
-                    "connected" => Color.Green,
-                    "online" => Color.DodgerBlue,
-                    "trying" => Color.Orange,
-                    "failed" => Color.Red,
-                    _ => Color.Gray,
-                };
-                if (_icon != null)
+                    _icon.Icon = GetIcon(state);
+                    _lastState = state;
+                }
+                var text = string.IsNullOrWhiteSpace(msg)
+                    ? "College Wi-Fi: " + state
+                    : "College Wi-Fi: " + state + " - " + msg;
+                if (text.Length > 63) text = text.Substring(0, 63);
+                if (text != _lastText)
                 {
-                    _icon.Icon = MakeIcon(color, state ?? "inactive");
-                    _icon.Text = ("College Wi-Fi: " + (state ?? "inactive")).Substring(0, Math.Min(63, ("College Wi-Fi: " + (state ?? "inactive")).Length));
+                    _icon.Text = text;
+                    _lastText = text;
                 }
             }
             catch { }
         }
 
+        private static Icon GetIcon(string state)
+        {
+            if (Icons.TryGetValue(state, out var icon)) return icon;
+            Color color = state switch
+            {
+                "connected" => Color.Green,
+                "online" => Color.DodgerBlue,
+                "trying" => Color.Orange,
+                "failed" => Color.Red,
+                _ => Color.Gray,
+            };
+            icon = MakeIcon(color, state);
+            Icons[state] = icon;
+            return icon;
+        }
+
         private static Icon MakeIcon(Color color, string state)
         {
-            var bmp = new Bitmap(32, 32);
+            using var bmp = new Bitmap(32, 32);
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
