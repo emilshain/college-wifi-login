@@ -28,9 +28,8 @@ namespace CollegeWifiLogin.Services
             var thread = new Thread(() =>
             {
                 if (_icon != null) return;
-                // On Windows 11 new tray icons go to the hidden overflow area.
-                // Promote this icon so it is always visible in the tray.
-                EnsurePromoted();
+                // Keep this icon in the Windows 11 overflow area, not promoted to the taskbar.
+                EnsureInOverflow();
                 _icon = new NotifyIcon
                 {
                     Visible = true,
@@ -84,7 +83,7 @@ namespace CollegeWifiLogin.Services
                 var msg = doc.RootElement.TryGetProperty("message", out var m) ? m.GetString() : "";
                 if (string.IsNullOrWhiteSpace(state)) state = "inactive";
                 if (_icon == null) return;
-                if (!_promoted) EnsurePromoted();
+                if (!_promoted) EnsureInOverflow();
 
                 // Only update the tray when the state or tooltip text changes.
                 if (state != _lastState)
@@ -105,7 +104,7 @@ namespace CollegeWifiLogin.Services
             catch { }
         }
 
-        private static void EnsurePromoted()
+        private static void EnsureInOverflow()
         {
             if (_promoted) return;
             try
@@ -123,8 +122,8 @@ namespace CollegeWifiLogin.Services
                     if (string.IsNullOrEmpty(path)) continue;
                     if (!string.Equals(path, exe, StringComparison.OrdinalIgnoreCase)) continue;
                     found = true;
-                    if (!(k.GetValue("IsPromoted") is int v && v == 1))
-                        k.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                    if (!(k.GetValue("IsPromoted") is int v && v == 0))
+                        k.SetValue("IsPromoted", 0, RegistryValueKind.DWord);
                 }
                 // Explorer creates the key when the icon first appears, so keep
                 // trying until the key exists.
